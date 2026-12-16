@@ -229,13 +229,14 @@
       <div class="rowflex" style="margin-top:12px"><button class="btn" id="savePay">Save payment</button>
       <button class="btn ghost hidden" id="cancelEditPay">Cancel edit</button></div>
     </div>
+    <div class="card"><h2>Payment history</h2><p class="muted" id="recentPaymentsSummary"></p><div id="recentPayments"></div><p class="muted">Full payment history is at the top of the History tab.</p></div>
     <div class="card"><h2>Per person (all time)</h2><div class="scrollx"><table id="personTable"></table></div></div>
   </section>
 
   <!-- HISTORY -->
   <section id="tab-history" class="hidden">
-    <div class="card"><h2>All rides</h2><div id="allRides"></div></div>
-    <div class="card"><h2>All payments</h2><div id="allPayments"></div></div>
+    <div class="card"><h2>Payment history</h2><p class="muted" id="allPaymentsSummary"></p><div id="allPayments"></div></div>
+    <div class="card"><h2>Ride history</h2><div id="allRides"></div></div>
   </section>
 
   <!-- SETTINGS -->
@@ -539,12 +540,24 @@ function renderBalances() {
     totals.map(x => { let owes = 0, recv = 0; for (const e of pairs) { if (e.remaining > 0) { if (e.low === x.p.id) owes += e.remaining; if (e.high === x.p.id) recv += e.remaining; } else if (e.remaining < 0) { if (e.high === x.p.id) owes += -e.remaining; if (e.low === x.p.id) recv += -e.remaining; } }
       return `<tr><td>${esc(x.p.name)}</td><td>${x.drove}</td><td>${x.rode}</td><td>${money(x.earned)}</td><td>${money(x.owed)}</td><td>${money(x.paid)}</td><td>${money(x.received)}</td><td>${money(owes)}</td><td>${money(recv)}</td><td>${money(recv - owes)}</td></tr>`; }).join("");
 }
+function paymentRow(p) {
+  return `<div class="pay"><div><strong>${esc(nameOf(p.fromId))} paid ${esc(nameOf(p.toId))} — ${money(p.amountCents)}</strong><br><span class="muted">${esc(fmtDateDisplay(p.date))}${p.note ? " · " + esc(p.note) : ""}</span></div>
+    <div class="rowflex"><button class="btn ghost small" data-edit-pay="${p.id}">Edit</button><button class="btn danger small" data-del-pay="${p.id}">Delete</button></div></div>`;
+}
+function renderPaymentHistory() {
+  const pays = [...state.payments].sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id);
+  const total = pays.reduce((sum, p) => sum + p.amountCents, 0);
+  const summary = pays.length ? `${pays.length} payment${pays.length === 1 ? "" : "s"} · ${money(total)} paid in total · latest ${fmtDateDisplay(pays[0].date)}` : "No payments recorded yet.";
+  if ($("allPaymentsSummary")) $("allPaymentsSummary").textContent = summary;
+  if ($("allPayments")) $("allPayments").innerHTML = pays.length ? pays.map(paymentRow).join("") : `<p class="muted">No payments recorded yet.</p>`;
+  const recent = pays.slice(0, 8);
+  if ($("recentPaymentsSummary")) $("recentPaymentsSummary").textContent = pays.length ? `Showing latest ${recent.length} of ${pays.length} payments · ${money(total)} paid in total` : summary;
+  if ($("recentPayments")) $("recentPayments").innerHTML = recent.length ? recent.map(paymentRow).join("") : `<p class="muted">No payments recorded yet.</p>`;
+}
 function renderHistory() {
   const rides = [...state.rides].sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id);
   $("allRides").innerHTML = rides.length ? rides.map(rideRow).join("") : `<p class="muted">No rides logged yet.</p>`; bindRideButtons($("allRides"));
-  const pays = [...state.payments].sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id);
-  $("allPayments").innerHTML = pays.length ? pays.map(p => `<div class="pay"><div><strong>${esc(nameOf(p.fromId))} paid ${esc(nameOf(p.toId))}: ${money(p.amountCents)}</strong><br><span class="muted">${esc(p.date)}${p.note ? " · " + esc(p.note) : ""}</span></div>
-    <div class="rowflex"><button class="btn ghost small" data-edit-pay="${p.id}">Edit</button><button class="btn danger small" data-del-pay="${p.id}">Delete</button></div></div>`).join("") : `<p class="muted">No payments recorded yet.</p>`;
+  renderPaymentHistory();
   document.querySelectorAll("[data-del-pay]").forEach(b => b.onclick = async () => { if (confirm("Delete this payment? Balances will recalculate.")) { await api.deletePayment(Number(b.dataset.delPay)); await refresh(); } });
   document.querySelectorAll("[data-edit-pay]").forEach(b => b.onclick = () => { const p = state.payments.find(x => x.id === Number(b.dataset.editPay)); if (!p) return; editingPaymentId = p.id; $("payFrom").innerHTML = state.people.map(x => `<option value="${x.id}">${esc(x.name)}</option>`).join(""); $("payTo").innerHTML = $("payFrom").innerHTML; $("payFrom").value = p.fromId; $("payTo").value = p.toId; $("payAmount").value = (p.amountCents / 100).toFixed(2); $("payDate").value = p.date; syncDateDisplays(); $("payNote").value = p.note || ""; $("payTitle").textContent = "Edit payment"; $("savePay").textContent = "Save changes"; $("cancelEditPay").classList.remove("hidden"); switchTab("balances"); });
 }
